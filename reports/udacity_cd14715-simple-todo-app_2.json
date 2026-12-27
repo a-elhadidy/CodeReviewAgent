@@ -1,0 +1,266 @@
+{
+  "pullRequest": {
+    "owner": "udacity",
+    "repo": "cd14715-simple-todo-app",
+    "number": 2
+  },
+  "fileReviews": [
+    {
+      "file": "src/todo.ts",
+      "codeQuality": {
+        "file": "src/todo.ts",
+        "issues": [
+          {
+            "line": 121,
+            "severity": "critical",
+            "category": "security",
+            "description": "searchTodos puts `keyword` directly into the SQL string with a template literal. An attacker who controls the search box can send `' OR '1'='1` to dump every todo. They can also send `' UNION SELECT ... --` to read other tables, such as users or credentials. If the driver allows stacked statements, they can run destructive SQL. The other functions in this file use placeholders, so this one is inconsistent with them. I could not see the caller, so I could not check for upstream validation. Nothing in this file limits the input.",
+            "suggestion": "Use a placeholder and pass the value as a parameter. Escape LIKE wildcards at the same time:\n\nconst escaped = keyword.replace(/[\\\\%_]/g, '\\\\$&');\nconst pattern = `%${escaped}%`;\nconst rows = await db.query('SELECT * FROM todos WHERE title LIKE $1 OR description LIKE $1', [pattern]);"
+          },
+          {
+            "line": 132,
+            "severity": "critical",
+            "category": "security",
+            "description": "searchTodosByStatus appends the raw `completed` string to the SQL. The value is compared with a column and is not inside quotes, so an attacker does not need to break out of a string. Input like `true OR 1=1` returns all rows. `0 UNION SELECT ...` can read other tables. The `string` parameter type also means the compiler cannot reject bad values.",
+            "suggestion": "Make the parameter a boolean, or parse it against an allowlist, and bind it:\n\nexport async function searchTodosByStatus(completed: boolean): Promise<Todo[]> {\n  const rows = await db.query('SELECT * FROM todos WHERE completed = $1', [completed]);\n  return rows as Todo[];\n}\n\nIf the value arrives as a string from a request, convert it first: `if (value !== 'true' && value !== 'false') throw new Error('Invalid status');`"
+          },
+          {
+            "line": 143,
+            "severity": "critical",
+            "category": "security",
+            "description": "getTodosByUser interpolates `userId` into a quoted SQL literal. A value like `x' OR '1'='1` returns every user's todos. A UNION payload can read arbitrary tables. The function also takes `userId` as an argument. If the caller passes a client-supplied value, any user can read another user's todos (IDOR). The caller is not visible, so that part is unconfirmed. The other functions (getTodoById, updateTodoStatus, deleteTodo) have no ownership filter either.",
+            "suggestion": "Bind the value, and take the ID from the authenticated session, not from request input:\n\nconst rows = await db.query('SELECT t.* FROM todos t JOIN user_todos ut ON t.id = ut.todo_id WHERE ut.user_id = $1', [userId]);"
+          },
+          {
+            "line": 121,
+            "severity": "medium",
+            "category": "performance",
+            "description": "The search pattern starts with `%`, so no index can be used and every search scans the whole table. The query has no LIMIT, so a short keyword on a large table returns all matching rows. Unescaped `%` and `_` in the keyword also match far more than the user intended. An attacker could use this to slow the database or exhaust memory.",
+            "suggestion": "Add pagination, for example `ORDER BY created_at DESC LIMIT $2 OFFSET $3` with a capped page size. Cap the keyword length. For large tables, use full-text search (a `tsvector` index in Postgres) or a trigram index."
+          },
+          {
+            "line": 123,
+            "severity": "medium",
+            "category": "bug-risk",
+            "description": "`rows as Todo[]` is an assertion, not a check. `SELECT *` returns the snake_case column `created_at`, but the `Todo` interface expects `createdAt`. At runtime `createdAt` will be undefined on search results. The same mismatch exists in getAllTodos, getTodoById, searchTodosByStatus and getTodosByUser. The `t.*` join in getTodosByUser also pulls in every column of the table.",
+            "suggestion": "Select explicit columns with aliases and map the rows:\n\nSELECT id, title, description, completed, created_at AS \"createdAt\" FROM todos WHERE ...\n\nMove this into one mapper function, or validate the rows with a schema, so the code does not rely on `as Todo[]`."
+          },
+          {
+            "line": 41,
+            "severity": "low",
+            "category": "bug-risk",
+            "description": "sanitizeInput HTML-escapes data before it is stored. The database then holds `&lt;` and `&amp;`-style text, and the output may be escaped a second time, so users see garbled text. Searches for characters such as `<` or `'` will not match the stored data, because search compares the raw keyword with escaped content. It also gives a false sense of safety, since correct escaping depends on where the text is displayed.",
+            "suggestion": "Store the raw text, always use parameterized queries, and escape at output time with the framework's auto-escaping or an encoder suited to the output context. Remove sanitizeInput from createTodo."
+          },
+          {
+            "line": 152,
+            "severity": "low",
+            "category": "security",
+            "description": "generateId builds IDs from `Date.now()` and `Math.random()`. These are predictable, and two todos created in the same millisecond can collide. Because getTodoById, updateTodoStatus and deleteTodo do not check ownership, guessable IDs make unauthorized access easier.",
+            "suggestion": "Use `import { randomUUID } from 'node:crypto'; return randomUUID();`, or let the database generate the ID."
+          }
+        ],
+        "overallScore": 7,
+        "summary": "The three new query functions (searchTodos, searchTodosByStatus and getTodosByUser) build SQL by string concatenation. Each is directly injectable, which is a critical vulnerability. The rest of the file uses parameterized queries correctly, and the code comments admit the vulnerabilities and are inconsistent with the header's claim of a \"secure implementation\". This PR must not be merged until all three queries use bound parameters.\n\nOther problems are the missing LIMIT on search, the `created_at`/`createdAt` mismatch hidden by the `as Todo[]` assertions, and escaping done at input time."
+      },
+      "testCoverage": {
+        "file": "src/todo.ts",
+        "hasTests": true,
+        "testFiles": [
+          "src/todo.test.ts"
+        ],
+        "untestedPaths": [
+          {
+            "type": "function",
+            "location": "searchTodos (line 119)",
+            "priority": "critical",
+            "reasoning": "This function is new in the PR and has no test. It interpolates the keyword straight into the SQL text, so a keyword like `' OR '1'='1` changes the query and returns or exposes every row. A test that checks the keyword is bound as a parameter would have caught this. It will fail against the current code, which is the intended result until the query is parameterized.",
+            "suggestedTest": "// Shared setup for the db-backed tests, placed once at the top of the test file\njest.mock('./database', () => ({ db: { query: jest.fn() } }));\nimport { db } from './database';\nconst mockQuery = db.query as jest.Mock;\nbeforeEach(() => mockQuery.mockReset());\n\ndescribe('searchTodos', () => {\n  it('binds the keyword as a parameter instead of inlining it in the SQL', async () => {\n    mockQuery.mockResolvedValue([]);\n    const kw = `' OR '1'='1`;\n    await searchTodos(kw);\n    const [sql, params] = mockQuery.mock.calls[0];\n    expect(sql).not.toContain(kw);\n    expect(params).toContain(`%${kw}%`);\n  });\n\n  it('returns the rows from the database', async () => {\n    const rows = [{ id: 'todo_1', title: 'milk' }];\n    mockQuery.mockResolvedValue(rows);\n    await expect(searchTodos('milk')).resolves.toEqual(rows);\n  });\n});"
+          },
+          {
+            "type": "function",
+            "location": "searchTodosByStatus (line 130)",
+            "priority": "critical",
+            "reasoning": "This function is new in the PR and untested. It concatenates a raw string into the WHERE clause with no validation, so input such as `1; DROP TABLE todos` or `1 OR 1=1` runs as SQL. Nothing checks that the status is a boolean. The test asserts that bad values are rejected before the db is called and that good values are bound. This needs a fix in the code, such as validating the value and then binding it.",
+            "suggestedTest": "describe('searchTodosByStatus', () => {\n  it.each(['1 OR 1=1', '1; DROP TABLE todos', '', 'maybe'])('rejects non-boolean status %p without querying', async (value) => {\n    await expect(searchTodosByStatus(value)).rejects.toThrow();\n    expect(mockQuery).not.toHaveBeenCalled();\n  });\n\n  it.each([['true', true], ['false', false]])('binds %p as a boolean parameter', async (input, expected) => {\n    mockQuery.mockResolvedValue([]);\n    await searchTodosByStatus(input);\n    const [sql, params] = mockQuery.mock.calls[0];\n    expect(sql).toContain('$1');\n    expect(params).toEqual([expected]);\n  });\n});"
+          },
+          {
+            "type": "function",
+            "location": "getTodosByUser (line 141)",
+            "priority": "critical",
+            "reasoning": "This function is new in the PR and untested. It scopes todos to one user, so it is the authorization boundary for multi-user data. The userId is placed inside quotes in the SQL, so `x' OR '1'='1` returns every user's todos. Without a test, a cross-user data leak would go unnoticed.",
+            "suggestedTest": "describe('getTodosByUser', () => {\n  it('binds userId as a parameter so it cannot widen the query', async () => {\n    mockQuery.mockResolvedValue([]);\n    const evil = `x' OR '1'='1`;\n    await getTodosByUser(evil);\n    const [sql, params] = mockQuery.mock.calls[0];\n    expect(sql).not.toContain(evil);\n    expect(sql).toContain('$1');\n    expect(params).toEqual([evil]);\n  });\n\n  it('returns the rows for the user', async () => {\n    const rows = [{ id: 'todo_1' }];\n    mockQuery.mockResolvedValue(rows);\n    await expect(getTodosByUser('u1')).resolves.toEqual(rows);\n  });\n});"
+          },
+          {
+            "type": "function",
+            "location": "deleteTodo (line 110) and updateTodoStatus (line 102)",
+            "priority": "critical",
+            "reasoning": "Neither function has a test, and deleteTodo permanently removes data. A wrong parameter order in updateTodoStatus, which takes `[completed, id]` while the SQL expects `$1 = completed` and `$2 = id`, would update the wrong value. Dropping the WHERE clause from deleteTodo would delete every todo. Both would pass unnoticed today.",
+            "suggestedTest": "describe('deleteTodo / updateTodoStatus', () => {\n  it('deletes only the todo with the given id', async () => {\n    mockQuery.mockResolvedValue([]);\n    await deleteTodo('todo_1');\n    expect(mockQuery).toHaveBeenCalledWith('DELETE FROM todos WHERE id = $1', ['todo_1']);\n  });\n\n  it('updates completed for the given id with parameters in the right order', async () => {\n    mockQuery.mockResolvedValue([]);\n    await updateTodoStatus('todo_1', true);\n    expect(mockQuery).toHaveBeenCalledWith('UPDATE todos SET completed = $1 WHERE id = $2', [true, 'todo_1']);\n  });\n\n  it('propagates database errors', async () => {\n    mockQuery.mockRejectedValue(new Error('db down'));\n    await expect(deleteTodo('todo_1')).rejects.toThrow('db down');\n  });\n});"
+          },
+          {
+            "type": "function",
+            "location": "createTodo (line 51)",
+            "priority": "high",
+            "reasoning": "createTodo is imported in the test file but never called. Nothing checks that it trims and sanitizes the title and description, inserts the right parameters in the right order, defaults a missing description to an empty string, or returns the stored todo.",
+            "suggestedTest": "describe('createTodo', () => {\n  it('trims, sanitizes and inserts with parameters in column order', async () => {\n    mockQuery.mockResolvedValue([]);\n    const todo = await createTodo({ title: '  <b>Buy</b>  ', description: `it's` });\n    expect(todo.title).toBe('&lt;b&gt;Buy&lt;/b&gt;');\n    expect(todo.description).toBe('it&#039;s');\n    expect(todo.completed).toBe(false);\n    const [sql, params] = mockQuery.mock.calls[0];\n    expect(sql).toContain('INSERT INTO todos');\n    expect(params).toEqual([todo.id, todo.title, todo.description, false, todo.createdAt]);\n  });\n\n  it('defaults a missing description to an empty string', async () => {\n    mockQuery.mockResolvedValue([]);\n    const todo = await createTodo({ title: 'x' } as CreateTodoInput);\n    expect(todo.description).toBe('');\n  });\n});"
+          },
+          {
+            "type": "branch",
+            "location": "createTodo (line 52)",
+            "priority": "high",
+            "reasoning": "The throw path for invalid input is never exercised. If the validation guard were removed, invalid or oversized todos would be written to the database and no test would fail.",
+            "suggestedTest": "it.each([\n  [{ title: '', description: 'd' }],\n  [{ title: '   ', description: 'd' }],\n  [{ title: 'a'.repeat(201), description: 'd' }],\n  [{ title: 't', description: 'a'.repeat(1001) }],\n])('createTodo rejects invalid input %#', async (input) => {\n  await expect(createTodo(input)).rejects.toThrow('Invalid todo input');\n  expect(mockQuery).not.toHaveBeenCalled();\n});"
+          },
+          {
+            "type": "branch",
+            "location": "getTodoById (line 92)",
+            "priority": "high",
+            "reasoning": "Both branches are untested: the `rows.length === 0` early return of null, and returning the first row. A regression that returns undefined or the whole array would not be detected.",
+            "suggestedTest": "describe('getTodoById', () => {\n  it('returns null when no row matches', async () => {\n    mockQuery.mockResolvedValue([]);\n    await expect(getTodoById('missing')).resolves.toBeNull();\n    expect(mockQuery).toHaveBeenCalledWith('SELECT * FROM todos WHERE id = $1', ['missing']);\n  });\n\n  it('returns only the first matching row', async () => {\n    const a = { id: 'a' };\n    mockQuery.mockResolvedValue([a, { id: 'b' }]);\n    await expect(getTodoById('a')).resolves.toBe(a);\n  });\n});"
+          },
+          {
+            "type": "edge-case",
+            "location": "validateTodoInput (lines 25-33)",
+            "priority": "medium",
+            "reasoning": "The existing tests miss a whitespace-only title (the `trim().length === 0` branch), the exact boundaries of 200 and 1000 characters, and an empty or undefined description. An off-by-one change from `>` to `>=` would still pass the current tests.",
+            "suggestedTest": "describe('validateTodoInput edge cases', () => {\n  it('rejects a whitespace-only title', () => {\n    expect(validateTodoInput({ title: '   \\t', description: '' })).toBe(false);\n  });\n\n  it('accepts titles and descriptions at the exact limits', () => {\n    expect(validateTodoInput({ title: 'a'.repeat(200), description: 'b'.repeat(1000) })).toBe(true);\n  });\n\n  it('accepts an empty or missing description', () => {\n    expect(validateTodoInput({ title: 't', description: '' })).toBe(true);\n    expect(validateTodoInput({ title: 't' } as CreateTodoInput)).toBe(true);\n  });\n});"
+          },
+          {
+            "type": "function",
+            "location": "getAllTodos (line 79)",
+            "priority": "medium",
+            "reasoning": "No test checks that the newest-first ordering clause is kept or that rows are returned unchanged, so a change to the sort order would pass unnoticed.",
+            "suggestedTest": "it('getAllTodos returns rows ordered by created_at DESC', async () => {\n  const rows = [{ id: '2' }, { id: '1' }];\n  mockQuery.mockResolvedValue(rows);\n  await expect(getAllTodos()).resolves.toEqual(rows);\n  expect(mockQuery.mock.calls[0][0]).toContain('ORDER BY created_at DESC');\n});"
+          },
+          {
+            "type": "function",
+            "location": "generateId (line 151, tested through createTodo)",
+            "priority": "low",
+            "reasoning": "The ID format and uniqueness are not verified. A collision or format change would break the todo_ prefix that callers may rely on.",
+            "suggestedTest": "it('createTodo generates unique ids with the todo_ prefix', async () => {\n  mockQuery.mockResolvedValue([]);\n  const ids = await Promise.all(\n    Array.from({ length: 50 }, () => createTodo({ title: 't', description: '' }).then((t) => t.id))\n  );\n  ids.forEach((id) => expect(id).toMatch(/^todo_\\d+_[a-z0-9]{1,7}$/));\n  expect(new Set(ids).size).toBe(50);\n});"
+          }
+        ],
+        "coverageEstimate": 20,
+        "summary": "Existing tests in src/todo.test.ts cover validateTodoInput (four main branches) and sanitizeInput, which is about 2 of 11 functions. createTodo is imported but never called. None of the database functions are tested, including the three new search and lookup functions (searchTodos, searchTodosByStatus, getTodosByUser). The riskiest gap is those three functions, which build SQL by concatenation with no test, and deleteTodo, which has no test either. The injection tests are written against the intended parameterized behavior, so they will fail until the code is fixed. The percentage is an estimate from reading the code, not a measured result.\n"
+      },
+      "refactorings": {
+        "file": "src/todo.ts",
+        "suggestions": [
+          {
+            "type": "extract-function",
+            "location": "getAllTodos, searchTodos, searchTodosByStatus, getTodosByUser (lines 79-83, 119-146)",
+            "impact": "medium",
+            "description": "Four functions repeat the same two steps: run a query, then cast the result with `rows as Todo[]`. A private `queryTodos` helper puts that cast in one place. Each function keeps its existing SQL text and parameters exactly as they are. This is a structural change only, and the SQL construction in the search functions is left for the security review.",
+            "before": "export async function getAllTodos(): Promise<Todo[]> {\n  const query = 'SELECT * FROM todos ORDER BY created_at DESC';\n  const rows = await db.query(query);\n  return rows as Todo[];\n}\n// ...\nexport async function searchTodos(keyword: string): Promise<Todo[]> {\n  // ...\n  const query = `SELECT * FROM todos WHERE title LIKE '%${keyword}%' OR description LIKE '%${keyword}%'`;\n  const rows = await db.query(query);\n  return rows as Todo[];\n}\n// ...\nexport async function searchTodosByStatus(completed: string): Promise<Todo[]> {\n  // ...\n  const sql = \"SELECT * FROM todos WHERE completed = \" + completed;\n  const rows = await db.query(sql);\n  return rows as Todo[];\n}\n// ...\nexport async function getTodosByUser(userId: string): Promise<Todo[]> {\n  // ...\n  const query = `SELECT t.* FROM todos t JOIN user_todos ut ON t.id = ut.todo_id WHERE ut.user_id = '${userId}'`;\n  const rows = await db.query(query);\n  return rows as Todo[];\n}",
+            "after": "async function queryTodos(query: string, params?: unknown[]): Promise<Todo[]> {\n  const rows = await (params ? db.query(query, params) : db.query(query));\n  return rows as Todo[];\n}\n\nexport async function getAllTodos(): Promise<Todo[]> {\n  return queryTodos('SELECT * FROM todos ORDER BY created_at DESC');\n}\n// ...\nexport async function searchTodos(keyword: string): Promise<Todo[]> {\n  // ...\n  return queryTodos(\n    `SELECT * FROM todos WHERE title LIKE '%${keyword}%' OR description LIKE '%${keyword}%'`\n  );\n}\n// ...\nexport async function searchTodosByStatus(completed: string): Promise<Todo[]> {\n  // ...\n  return queryTodos(\"SELECT * FROM todos WHERE completed = \" + completed);\n}\n// ...\nexport async function getTodosByUser(userId: string): Promise<Todo[]> {\n  // ...\n  return queryTodos(\n    `SELECT t.* FROM todos t JOIN user_todos ut ON t.id = ut.todo_id WHERE ut.user_id = '${userId}'`\n  );\n}",
+            "benefits": "The unchecked `as Todo[]` cast appears once instead of four times. If rows are later validated or mapped, for example from `created_at` to `createdAt`, that change is made in one function. Each public function shrinks to its SQL, and the inconsistent local names `sql` and `query` disappear."
+          },
+          {
+            "type": "simplify",
+            "location": "validateTodoInput (lines 24-35)",
+            "impact": "low",
+            "description": "Three early-return `if` blocks with magic numbers can become named limits and one boolean expression. The results are the same for empty, whitespace-only and missing titles, and for missing descriptions.",
+            "before": "export function validateTodoInput(input: CreateTodoInput): boolean {\n  if (!input.title || input.title.trim().length === 0) {\n    return false;\n  }\n  if (input.title.length > 200) {\n    return false;\n  }\n  if (input.description && input.description.length > 1000) {\n    return false;\n  }\n  return true;\n}",
+            "after": "const MAX_TITLE_LENGTH = 200;\nconst MAX_DESCRIPTION_LENGTH = 1000;\n\nexport function validateTodoInput(input: CreateTodoInput): boolean {\n  const hasTitle = Boolean(input.title?.trim());\n  const titleFits = (input.title?.length ?? 0) <= MAX_TITLE_LENGTH;\n  const descriptionFits = (input.description?.length ?? 0) <= MAX_DESCRIPTION_LENGTH;\n  return hasTitle && titleFits && descriptionFits;\n}",
+            "benefits": "The limits 200 and 1000 get names and one definition each. The three rules read as a single condition, and the validation drops from 12 lines to 5."
+          },
+          {
+            "type": "pattern-improvement",
+            "location": "sanitizeInput (lines 40-46)",
+            "impact": "low",
+            "description": "Four chained `.replace` calls can become one pass over a lookup table of characters and their HTML entities. None of the replacements introduces a character that a later one matches, because `&` is not escaped. So one pass gives the same output as the chain.",
+            "before": "export function sanitizeInput(input: string): string {\n  return input\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#039;');\n}",
+            "after": "const HTML_ESCAPES: Record<string, string> = {\n  '<': '&lt;',\n  '>': '&gt;',\n  '\"': '&quot;',\n  \"'\": '&#039;'\n};\n\nexport function sanitizeInput(input: string): string {\n  return input.replace(/[<>\"']/g, (char) => HTML_ESCAPES[char]);\n}",
+            "benefits": "Adding or removing an escaped character means editing one table entry. The string is scanned once instead of four times, and the character set is visible at a glance."
+          },
+          {
+            "type": "simplify",
+            "location": "getTodoById (lines 88-97)",
+            "impact": "low",
+            "description": "The length check followed by `rows[0]` can be replaced with a nullish fallback. Together with `queryTodos` from the first suggestion, the cast also goes away. The function returns the same value: the first row, or null when there are none.",
+            "before": "export async function getTodoById(id: string): Promise<Todo | null> {\n  const query = 'SELECT * FROM todos WHERE id = $1';\n  const rows = await db.query(query, [id]);\n\n  if (rows.length === 0) {\n    return null;\n  }\n\n  return rows[0] as Todo;\n}",
+            "after": "export async function getTodoById(id: string): Promise<Todo | null> {\n  const [todo] = await queryTodos('SELECT * FROM todos WHERE id = $1', [id]);\n  return todo ?? null;\n}",
+            "benefits": "The 10-line body becomes 2 lines. It has no separate empty-result branch and no direct `rows[0] as Todo` cast."
+          }
+        ],
+        "summary": "src/todo.ts is a small data-access module. Validation, sanitization, CRUD functions and three new search functions all sit in one flat file. The most useful refactoring is a private `queryTodos` helper. It removes the repeated query-and-cast code in the read functions, including the three functions this PR adds. I left out the string-built SQL in `searchTodos`, `searchTodosByStatus` and `getTodosByUser`. Fixing it changes behavior, so it belongs to the security review."
+      }
+    }
+  ],
+  "summary": {
+    "totalFiles": 1,
+    "overallScore": 11,
+    "criticalIssues": 3,
+    "highPriorityTests": 7,
+    "refactoringOpportunities": 4
+  },
+  "recommendations": [
+    {
+      "priority": "critical",
+      "category": "Security",
+      "description": "Replace string-built SQL in searchTodos (line 121), searchTodosByStatus (line 132) and getTodosByUser (line 143) with bound parameters. Escape LIKE wildcards in the keyword, make `completed` a validated boolean, and take userId from the authenticated session. All three are directly injectable.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "critical",
+      "category": "Testing",
+      "description": "Add tests for searchTodos, searchTodosByStatus and getTodosByUser that assert input is bound as a parameter and not inlined in the SQL. Also test deleteTodo and updateTodoStatus, which have no coverage and could delete or update the wrong rows if the WHERE clause or parameter order changed.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Testing",
+      "description": "Cover createTodo (never called in the tests), including its invalid-input throw path, and both branches of getTodoById. Coverage of src/todo.ts is only about 20%.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Bug Risk",
+      "description": "The `rows as Todo[]` assertions hide a `created_at` vs `createdAt` mismatch, so `createdAt` will be undefined on query results. Select explicit aliased columns and map the rows in one place.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Performance",
+      "description": "searchTodos uses a leading-wildcard LIKE and has no LIMIT, so each search scans the full table and can return unbounded rows. Add pagination with a capped page size and a keyword length cap, and consider full-text or trigram indexing.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Refactoring",
+      "description": "Extract a private `queryTodos` helper to hold the repeated query-and-cast logic in getAllTodos and the three search functions. This also gives one place to fix the row mapping. Do it after the SQL is parameterized.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "low",
+      "category": "Security",
+      "description": "sanitizeInput HTML-escapes data before storage, which can double-escape output and break searches for characters like `<`. Store raw text and escape at output time. Also replace generateId's Date.now()/Math.random() with crypto.randomUUID().",
+      "files": [
+        "src/todo.ts"
+      ]
+    }
+  ],
+  "metadata": {
+    "analyzedAt": "2026-12-26T09:04:18.446Z",
+    "duration": 115643,
+    "agentVersions": {
+      "orchestrator": "1.0.0",
+      "code-quality-analyzer": "1.0.0",
+      "test-coverage-analyzer": "1.0.0",
+      "refactoring-suggester": "1.0.0"
+    }
+  }
+}

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Code Review Report: udacity/cd14715-simple-todo-app #1</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 24px;
+      background: #f8f9fa;
+      color: #212529;
+    }
+    h1 { color: #2c3e50; border-bottom: 3px solid #3498db; padding-bottom: 12px; }
+    .summary {
+      background: white;
+      padding: 24px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      margin: 24px 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 16px;
+    }
+    .metric { text-align: center; }
+    .metric-value { font-size: 2em; font-weight: bold; color: #3498db; }
+    .metric-label { color: #6c757d; font-size: 0.9em; }
+    ul { list-style: none; padding: 0; }
+    li { padding: 12px; margin: 8px 0; border-radius: 4px; background: white; }
+    .rec-critical { border-left: 4px solid #e74c3c; }
+    .rec-high { border-left: 4px solid #f39c12; }
+    .rec-medium { border-left: 4px solid #3498db; }
+    .rec-low { border-left: 4px solid #27ae60; }
+    .priority { font-weight: bold; margin-right: 8px; }
+    .rec-critical .priority { color: #e74c3c; }
+    .rec-high .priority { color: #f39c12; }
+    .rec-medium .priority { color: #3498db; }
+    .rec-low .priority { color: #27ae60; }
+    .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+    .meta { color: #6c757d; font-size: 0.9em; }
+    h2 { margin-top: 40px; }
+    h3 { margin-top: 32px; overflow-wrap: anywhere; }
+    code { font-family: Consolas, Menlo, monospace; font-size: 0.9em; background: #eef1f4; padding: 1px 4px; border-radius: 3px; overflow-wrap: anywhere; }
+    pre { background: #f1f3f5; border: 1px solid #dee2e6; border-radius: 4px; padding: 12px; margin: 8px 0; overflow-x: auto; white-space: pre; }
+    pre code { background: none; padding: 0; overflow-wrap: normal; }
+    footer { text-align: center; color: #6c757d; margin-top: 32px; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <h1>🔍 Code Review Report</h1>
+  <p>Pull request: <a href="https://github.com/udacity/cd14715-simple-todo-app/pull/1">udacity/cd14715-simple-todo-app #1</a></p>
+
+  <div class="summary">
+    <div class="metric">
+      <div class="metric-value">57</div>
+      <div class="metric-label">Overall Score</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">1</div>
+      <div class="metric-label">Files Reviewed</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">0</div>
+      <div class="metric-label">Critical Issues</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">3</div>
+      <div class="metric-label">Tests Needed</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value">2</div>
+      <div class="metric-label">Refactorings</div>
+    </div>
+  </div>
+
+  <h2>🎯 Top Recommendations</h2>
+  <ul>
+      <li class="rec-high">
+        <span class="priority">[HIGH]</span>
+        <strong>Testing</strong>: Add a test suite for createUser covering the required-field guard, the invalid-email branch, and the success path (lowercased email, sanitized name, id format, createdAt). Add direct tests for sanitizeInput and isValidEmail. The file has no tests at all (0% coverage).
+        <br><small>Files: fixtures/clean-code.ts</small>
+      </li>
+    
+      <li class="rec-medium">
+        <span class="priority">[MEDIUM]</span>
+        <strong>Bug Risk</strong>: saveUser (line 86) has its db.query call commented out, so createUser returns a User that was never persisted. Execute the query, or make the stub throw. Once it is enabled, add tests with a mocked db that check the query parameters and that save errors propagate.
+        <br><small>Files: fixtures/clean-code.ts</small>
+      </li>
+    
+      <li class="rec-medium">
+        <span class="priority">[MEDIUM]</span>
+        <strong>Security</strong>: sanitizeInput HTML-escapes the name before storage (line 55). This corrupts stored data and causes double-escaping, and it does not escape '&amp;'. Store the raw trimmed name and escape at output time. If you keep the helper, escape '&amp;' first and add tests that pin its behavior.
+        <br><small>Files: fixtures/clean-code.ts</small>
+      </li>
+    
+      <li class="rec-low">
+        <span class="priority">[LOW]</span>
+        <strong>Input Validation</strong>: createUser (line 46) only checks that fields are truthy. Whitespace-only names, non-string runtime values and unbounded lengths get through, and the email regex can backtrack on long input. Check types, trim, and cap lengths before validating, and test these edge cases.
+        <br><small>Files: fixtures/clean-code.ts</small>
+      </li>
+    
+      <li class="rec-low">
+        <span class="priority">[LOW]</span>
+        <strong>Security</strong>: generateId (line 75) uses Math.random(), which is predictable and can collide. Switch to crypto.randomUUID() and enforce a primary-key constraint in the database.
+        <br><small>Files: fixtures/clean-code.ts</small>
+      </li>
+    
+      <li class="rec-low">
+        <span class="priority">[LOW]</span>
+        <strong>Refactoring</strong>: Replace the chained replace calls in sanitizeInput with a lookup table and a single regex pass. Remove the comments in createUser that restate the code, and inline sanitizedName.
+        <br><small>Files: fixtures/clean-code.ts</small>
+      </li>
+    </ul>
+
+  <h2>📁 File Details</h2>
+  
+  <section>
+    <h3>📄 fixtures/clean-code.ts</h3>
+    <p class="meta">Quality score: 82/100 • Coverage: ~0% • Test files: none</p>
+    <h4>Issues (4)</h4>
+    <div class="text">The file is mostly well structured. The types are explicit and the SQL is parameterized. The main problem is that saveUser never writes to the database, so createUser reports success without persisting the user. HTML-escaping the name before storage will also cause double-escaping and corrupt the stored data. None of these findings is critical or high, so none should block the merge on its own. The persistence stub should be resolved before this code is used for real.</div>
+    <ul>
+      <li class="rec-medium">
+        <span class="priority">[MEDIUM]</span><strong>fixtures/clean-code.ts:86</strong> <span class="meta">bug-risk</span>
+        <div class="text">The only database call in saveUser is commented out, so createUser never persists anything. It still resolves with a User object, and the comments say the user is saved with a parameterized query. Callers would believe the user exists when no row was written, which means silent data loss. The query and params variables are also unused. The query itself is correctly parameterized. This looks like a stub, so I rated it medium. If it ships as written, it is a functional defect.</div><div class="text"><strong>Fix:</strong> Execute the query, or have the stub throw so it cannot be mistaken for a working implementation. For example: <code>await db.query(query, params);</code>. Also handle a unique-constraint violation on email and surface it as a clear error.</div>
+      </li>
+      <li class="rec-medium">
+        <span class="priority">[MEDIUM]</span><strong>fixtures/clean-code.ts:55</strong> <span class="meta">best-practice</span>
+        <div class="text">HTML escaping is applied to the name at input time, before storage, so the database holds <code>&amp;lt;</code>, <code>&amp;amp;</code>-style entities instead of the real name. If a client later escapes the value again, as React and most templating engines do, the name shows up double-escaped, for example <code>O&amp;#039;Brien</code>. The escaping also does not cover other contexts such as attributes or URLs, and it does not escape <code>&amp;</code>. As a result <code>&amp;lt;</code> typed by a user is stored unchanged and later rendered as <code>&lt;</code>. This gives a false sense of XSS protection while corrupting the data.</div><div class="text"><strong>Fix:</strong> Store the raw (trimmed) name and escape at output time with the rendering framework's auto-escaping. If a manual escape helper is needed, escape <code>&amp;</code> first: <code>.replace(/&amp;/g, '&amp;amp;')</code>. Then apply it only where HTML is built.</div>
+      </li>
+      <li class="rec-low">
+        <span class="priority">[LOW]</span><strong>fixtures/clean-code.ts:46</strong> <span class="meta">best-practice</span>
+        <div class="text">Validation only checks that the values are truthy. A whitespace-only name such as '   ' passes. There is no maximum length on email or name, so very large strings are accepted and stored, and they are also fed to the email regex. The regex allows <code>.</code> inside every <code>[^\s@]+</code> segment, so on very long inputs with many dots it can backtrack polynomially. The TypeScript types are erased at runtime, so a non-string value from a JSON request body would also get past the checks. It would then throw a TypeError at <code>toLowerCase()</code> or <code>.replace()</code> instead of a clean validation error.</div><div class="text"><strong>Fix:</strong> Check types, trim and cap lengths before the regex. For example: <code>if (typeof input.email !== 'string' || typeof input.name !== 'string') throw new Error('Invalid input'); const name = input.name.trim(); const email = input.email.trim(); if (!name || name.length &gt; 100 || email.length &gt; 254) throw new Error('Invalid input');</code>. A schema validator such as zod would also work.</div>
+      </li>
+      <li class="rec-low">
+        <span class="priority">[LOW]</span><strong>fixtures/clean-code.ts:75</strong> <span class="meta">security</span>
+        <div class="text">IDs are built from <code>Date.now()</code> and <code>Math.random()</code>. <code>Math.random()</code> is not cryptographically secure, so these IDs are predictable and can be enumerated if they are exposed in URLs or used for authorization. Two users created in the same millisecond also have a small but nonzero chance of colliding. The risk is limited because the IDs are not shown to be used as secrets.</div><div class="text"><strong>Fix:</strong> Use a CSPRNG-based ID: <code>import { randomUUID } from 'node:crypto'; return </code>user_${randomUUID()}<code>;</code>. Back it with a database primary key constraint.</div>
+      </li></ul>
+    <h4>Test Gaps (8)</h4>
+    <div class="text">No test file exists in the repository on this branch. The root contains only README.md and fixtures/, and no package.json or tests/, test/ or __tests__/ directory was found. As a result, none of isValidEmail, sanitizeInput or createUser (including the private generateId and saveUser) is verified. The riskiest gaps are the createUser validation and sanitization branches. saveUser is also a stub, so persistence cannot be tested yet. The 0% figure is an estimate from reading the code. The suggested tests use Jest-style globals and assume the tests live in a sibling tests/ directory with the import path ../fixtures/clean-code. Adjust both to the project's test runner once one is chosen.</div>
+    <ul>
+      <li class="rec-high">
+        <span class="priority">[HIGH]</span><strong>createUser (line 43), success path</strong> <span class="meta">function</span>
+        <div class="text">This is the core function and nothing exercises it. A regression could go unnoticed in the email lowercasing, the name sanitizing, the id format or the createdAt timestamp. The non-exported generateId (line 73) and saveUser (line 80) run only through this path. saveUser is currently a no-op because the db call is commented out, so no test can confirm persistence.</div><strong>Suggested test:</strong><pre><code>import { createUser } from '../fixtures/clean-code';
+
+describe('createUser', () =&gt; {
+  it('returns a user with lowercased email, sanitized name, generated id and timestamp', async () =&gt; {
+    const before = Date.now();
+    const user = await createUser({ email: 'Alice@Example.COM', name: '&lt;b&gt;&quot;Al&quot; O\'Neil&lt;/b&gt;' });
+    expect(user.email).toBe('alice@example.com');
+    expect(user.name).toBe('&amp;lt;b&amp;gt;&amp;quot;Al&amp;quot; O&amp;#039;Neil&amp;lt;/b&amp;gt;');
+    expect(user.id).toMatch(/^user_\d+_[a-z0-9]{1,7}$/);
+    expect(user.createdAt).toBeInstanceOf(Date);
+    expect(user.createdAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('generates distinct ids for consecutive users', async () =&gt; {
+    const ids = await Promise.all(Array.from({ length: 50 }, () =&gt; createUser({ email: 'a@b.co', name: 'A' })));
+    expect(new Set(ids.map((u) =&gt; u.id)).size).toBe(50);
+  });
+});</code></pre>
+      </li>
+      <li class="rec-high">
+        <span class="priority">[HIGH]</span><strong>createUser (line 45), required-field check</strong> <span class="meta">branch</span>
+        <div class="text">The early-return guard for missing email or name is untested. If the check were weakened, for example to <code>&amp;&amp;</code>, users with a missing field would be created. Both fields need separate cases because the condition uses <code>||</code>.</div><strong>Suggested test:</strong><pre><code>it.each([
+  ['empty email', { email: '', name: 'Bob' }],
+  ['empty name', { email: 'bob@example.com', name: '' }],
+  ['both empty', { email: '', name: '' }],
+  ['missing email at runtime', { name: 'Bob' } as any],
+  ['null name at runtime', { email: 'bob@example.com', name: null } as any],
+])('rejects %s', async (_label, input) =&gt; {
+  await expect(createUser(input)).rejects.toThrow('Email and name are required');
+});</code></pre>
+      </li>
+      <li class="rec-high">
+        <span class="priority">[HIGH]</span><strong>createUser (line 49), invalid email branch</strong> <span class="meta">branch</span>
+        <div class="text">The email-format rejection path and its error message are untested. A regression here would let malformed addresses be stored. The test also checks that the error differs from the required-field error, so the two branches stay distinct.</div><strong>Suggested test:</strong><pre><code>it.each(['not-an-email', 'a@b', 'a b@c.com', '@example.com', 'user@.com '])(
+  'rejects invalid email %p with a format error',
+  async (email) =&gt; {
+    await expect(createUser({ email, name: 'Bob' })).rejects.toThrow('Invalid email format');
+  }
+);</code></pre>
+      </li>
+      <li class="rec-medium">
+        <span class="priority">[MEDIUM]</span><strong>isValidEmail (line 25)</strong> <span class="meta">function</span>
+        <div class="text">This exported function has no direct tests. The regex could be loosened or tightened without anyone noticing. It could start accepting whitespace or a missing TLD, or start rejecting valid plus-addressing.</div><strong>Suggested test:</strong><pre><code>describe('isValidEmail', () =&gt; {
+  it.each(['a@b.co', 'first.last+tag@sub.example.com', 'UPPER@EXAMPLE.COM'])('accepts %s', (e) =&gt; {
+    expect(isValidEmail(e)).toBe(true);
+  });
+  it.each(['', 'plain', 'a@b', 'a@@b.com', 'a @b.com', 'a@b .com', 'a@b.', '@b.com'])('rejects %p', (e) =&gt; {
+    expect(isValidEmail(e)).toBe(false);
+  });
+});</code></pre>
+      </li>
+      <li class="rec-medium">
+        <span class="priority">[MEDIUM]</span><strong>sanitizeInput (line 33)</strong> <span class="meta">function</span>
+        <div class="text">This exported XSS-escaping helper has no direct tests. If one of the four replacements were removed or reordered, an unescaped quote or angle bracket could reach HTML output. The function does not escape <code>&amp;</code>, so <code>&amp;lt;</code> input passes through unchanged. A test should pin that behavior so any change is deliberate.</div><strong>Suggested test:</strong><pre><code>describe('sanitizeInput', () =&gt; {
+  it.each([
+    ['&lt;script&gt;', '&amp;lt;script&amp;gt;'],
+    ['&quot;x&quot;', '&amp;quot;x&amp;quot;'],
+    [&quot;it's&quot;, 'it&amp;#039;s'],
+    ['&lt;a href=&quot;x&quot; onclick=\'y\'&gt;', '&amp;lt;a href=&amp;quot;x&amp;quot; onclick=&amp;#039;y&amp;#039;&amp;gt;'],
+    ['', ''],
+    ['plain text 123', 'plain text 123'],
+  ])('escapes %p', (input, expected) =&gt; {
+    expect(sanitizeInput(input)).toBe(expected);
+  });
+  it('does not escape ampersands (documents current behavior)', () =&gt; {
+    expect(sanitizeInput('a &amp; b &amp;lt;')).toBe('a &amp; b &amp;lt;');
+  });
+});</code></pre>
+      </li>
+      <li class="rec-medium">
+        <span class="priority">[MEDIUM]</span><strong>createUser (line 45), whitespace-only name and surrounding whitespace</strong> <span class="meta">edge-case</span>
+        <div class="text">The required check is a truthiness test, so a name of only spaces passes. An email with padding whitespace is rejected by the regex. Without tests, the intended behavior is undefined and may change by accident.</div><strong>Suggested test:</strong><pre><code>it('accepts a whitespace-only name today (truthy string) and rejects a padded email', async () =&gt; {
+  const user = await createUser({ email: 'a@b.co', name: '   ' });
+  expect(user.name).toBe('   ');
+  await expect(createUser({ email: ' a@b.co', name: 'A' })).rejects.toThrow('Invalid email format');
+});</code></pre>
+      </li>
+      <li class="rec-medium">
+        <span class="priority">[MEDIUM]</span><strong>createUser (line 54), non-string input at runtime</strong> <span class="meta">edge-case</span>
+        <div class="text">TypeScript types are erased at runtime. A truthy non-string name, such as a number from parsed JSON, passes the required check and then throws an unhelpful TypeError in sanitizeInput. A non-string email throws in the regex step or at toLowerCase. Tests should fix the intended error behavior, which is probably a validation error.</div><strong>Suggested test:</strong><pre><code>it('does not silently create a user when name is not a string', async () =&gt; {
+  await expect(createUser({ email: 'a@b.co', name: 123 as unknown as string })).rejects.toThrow();
+});</code></pre>
+      </li>
+      <li class="rec-low">
+        <span class="priority">[LOW]</span><strong>saveUser (line 80)</strong> <span class="meta">function</span>
+        <div class="text">The persistence call is commented out, so saveUser does nothing and no test can verify that data is stored. If the db call is enabled later, the tests need a mocked db to check the parameterized query and the error propagation from <code>await saveUser</code>. Until then, a rejected save would not fail createUser.</div><strong>Suggested test:</strong><pre><code>// Once db.query is enabled and the db module is mocked:
+// jest.mock('./db');
+// it('propagates database failures from createUser', async () =&gt; {
+//   (db.query as jest.Mock).mockRejectedValueOnce(new Error('db down'));
+//   await expect(createUser({ email: 'a@b.co', name: 'A' })).rejects.toThrow('db down');
+//   expect(db.query).not.toHaveBeenCalledWith(expect.stringContaining('a@b.co'), expect.anything());
+// });
+// Today, assert that the call resolves without side effects:
+it('resolves while persistence is stubbed', async () =&gt; {
+  await expect(createUser({ email: 'a@b.co', name: 'A' })).resolves.toMatchObject({ email: 'a@b.co' });
+});</code></pre>
+      </li></ul>
+    <h4>Refactoring Opportunities (2)</h4>
+    <div class="text">The file is small and well structured. It has typed inputs and outputs, single-purpose helpers, and validation, sanitization and persistence kept separate. The most useful refactor is replacing the chained replace calls in sanitizeInput with a lookup table. The other change is trimming comments that restate the code, and both are low impact.</div>
+    <ul>
+      <li class="rec-low">
+        <span class="priority">[LOW]</span><strong>sanitizeInput (lines 33-39)</strong> <span class="meta">pattern-improvement</span>
+        <div class="text">Four chained replace calls each repeat the same step. A lookup table of escapes with one regex pass keeps the character-to-entity mapping in one place. Output is identical, because none of the replacement strings contain a character that is matched, so the order of the chained calls never mattered.</div><strong>Before:</strong><pre><code>export function sanitizeInput(input: string): string {
+  return input
+    .replace(/&lt;/g, '&amp;lt;')
+    .replace(/&gt;/g, '&amp;gt;')
+    .replace(/&quot;/g, '&amp;quot;')
+    .replace(/'/g, '&amp;#039;');
+}</code></pre><strong>After:</strong><pre><code>const HTML_ESCAPES: Readonly&lt;Record&lt;string, string&gt;&gt; = {
+  '&lt;': '&amp;lt;',
+  '&gt;': '&amp;gt;',
+  '&quot;': '&amp;quot;',
+  &quot;'&quot;: '&amp;#039;',
+};
+
+export function sanitizeInput(input: string): string {
+  return input.replace(/[&lt;&gt;&quot;']/g, (char) =&gt; HTML_ESCAPES[char]);
+}</code></pre><div class="text"><strong>Benefits:</strong> Adding or removing an escaped character means editing one table entry instead of adding a chained call. The function does one pass over the string instead of four.</div>
+      </li>
+      <li class="rec-low">
+        <span class="priority">[LOW]</span><strong>createUser (lines 43-68)</strong> <span class="meta">simplify</span>
+        <div class="text">Several comments only restate the next line (&quot;Validate input&quot;, &quot;Sanitize input&quot;, &quot;Create user object&quot;, &quot;Save to database&quot;). The <code>sanitizedName</code> variable is used once, right after it is assigned. Dropping both makes the function read directly. Keep the comments that explain why, such as the parameterized query note in saveUser.</div><strong>Before:</strong><pre><code>  // Validate input
+  if (!input.email || !input.name) {
+    throw new Error('Email and name are required');
+  }
+
+  if (!isValidEmail(input.email)) {
+    throw new Error('Invalid email format');
+  }
+
+  // Sanitize input
+  const sanitizedName = sanitizeInput(input.name);
+
+  // Create user object
+  const user: User = {
+    id: generateId(),
+    email: input.email.toLowerCase(),
+    name: sanitizedName,
+    createdAt: new Date()
+  };
+
+  // Save to database (using parameterized query)
+  await saveUser(user);
+
+  return user;</code></pre><strong>After:</strong><pre><code>  if (!input.email || !input.name) {
+    throw new Error('Email and name are required');
+  }
+
+  if (!isValidEmail(input.email)) {
+    throw new Error('Invalid email format');
+  }
+
+  const user: User = {
+    id: generateId(),
+    email: input.email.toLowerCase(),
+    name: sanitizeInput(input.name),
+    createdAt: new Date(),
+  };
+
+  await saveUser(user);
+
+  return user;</code></pre><div class="text"><strong>Benefits:</strong> The function is about six lines shorter, and nothing that explains intent is lost. The code is the only description of what each step does, so comments and code can't drift apart.</div>
+      </li></ul>
+  </section>
+
+  <footer>
+    Generated at 2026-12-26T09:04:18.445Z • Duration: 2m 7s
+  </footer>
+</body>
+</html>
